@@ -2,7 +2,8 @@ import express from 'express';
 import {
   createIncident,
   getIncidentByTrackingId,
-  getUserIncidents
+  getUserIncidents,
+  updateIncidentDetails
 } from '../controllers/incident.controller.js';
 import { asyncHandler } from '../middleware/asyncHandler.js';
 import { requireAuth, optionalAuth } from '../middleware/auth.middleware.js';
@@ -17,5 +18,8 @@ router.get('/', requireAuth, asyncHandler(getUserIncidents));
 
 // Get a single incident by its tracking number
 router.get('/:trackingId', asyncHandler(getIncidentByTrackingId));
+
+// Update extracted details (victim status, suspect info, stolen assets)
+router.patch('/:trackingId', asyncHandler(updateIncidentDetails));
 
 export default router;

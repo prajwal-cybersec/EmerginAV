@@ -3,6 +3,30 @@ import Jurisdiction from '../models/Jurisdiction.js';
 import { parseEmergencyContext } from '../lib/gemini.js';
 import { generateTrackingNumber } from '../utils/generateTrackingNumber.js';
 
+// PATCH /api/incidents/:trackingId
+// Allows the user to fill in or update extracted detail fields
+export async function updateIncidentDetails(req, res) {
+  const { trackingId } = req.params;
+  const { victimStatus, suspectInfo, stolenAssets } = req.body;
+
+  const update = {};
+  if (victimStatus !== undefined) update['extractedDetails.victimStatus'] = victimStatus;
+  if (suspectInfo !== undefined) update['extractedDetails.suspectInfo'] = suspectInfo;
+  if (stolenAssets !== undefined) update['extractedDetails.stolenAssets'] = stolenAssets;
+
+  const incident = await Incident.findOneAndUpdate(
+    { trackingNumber: trackingId },
+    { $set: update },
+    { new: true }
+  ).lean();
+
+  if (!incident) {
+    return res.status(404).json({ error: 'Incident not found' });
+  }
+
+  res.json({ incident });
+}
+
 // POST /api/incidents
 // Receives the user's emergency narrative, classifies it via AI (with fallback),
 // saves it to MongoDB, and returns the full incident record.
