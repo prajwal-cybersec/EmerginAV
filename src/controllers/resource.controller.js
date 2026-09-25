@@ -17,14 +17,34 @@ export async function getNearbyResources(req, res) {
   const radiusMeters = 5000;
 
   const overpassQuery = `
-    [out:json][timeout:15];
+    [out:json][timeout:25];
     (
       nwr["amenity"="hospital"](around:${radiusMeters},${userLat},${userLng});
+      nwr["amenity"="clinic"](around:${radiusMeters},${userLat},${userLng});
+      nwr["amenity"="doctors"](around:${radiusMeters},${userLat},${userLng});
+      nwr["amenity"="dentist"](around:${radiusMeters},${userLat},${userLng});
+      nwr["amenity"="pharmacy"](around:${radiusMeters},${userLat},${userLng});
+      nwr["amenity"="nursing_home"](around:${radiusMeters},${userLat},${userLng});
+      nwr["amenity"="social_facility"]["social_facility"="nursing_home"](around:${radiusMeters},${userLat},${userLng});
       nwr["amenity"="police"](around:${radiusMeters},${userLat},${userLng});
       nwr["amenity"="fire_station"](around:${radiusMeters},${userLat},${userLng});
       nwr["healthcare"="hospital"](around:${radiusMeters},${userLat},${userLng});
       nwr["healthcare"="clinic"](around:${radiusMeters},${userLat},${userLng});
+      nwr["healthcare"="doctor"](around:${radiusMeters},${userLat},${userLng});
+      nwr["healthcare"="pharmacy"](around:${radiusMeters},${userLat},${userLng});
+      nwr["healthcare"="nursing_home"](around:${radiusMeters},${userLat},${userLng});
+      nwr["healthcare"="maternity"](around:${radiusMeters},${userLat},${userLng});
+      nwr["healthcare"="blood_bank"](around:${radiusMeters},${userLat},${userLng});
+      nwr["healthcare"="dialysis"](around:${radiusMeters},${userLat},${userLng});
+      nwr["healthcare"="rehabilitation"](around:${radiusMeters},${userLat},${userLng});
+      nwr["healthcare"="laboratory"](around:${radiusMeters},${userLat},${userLng});
+      nwr["healthcare"="physiotherapy"](around:${radiusMeters},${userLat},${userLng});
+      nwr["healthcare"="yes"](around:${radiusMeters},${userLat},${userLng});
       nwr["emergency"="yes"](around:${radiusMeters},${userLat},${userLng});
+      nwr["building"="hospital"](around:${radiusMeters},${userLat},${userLng});
+      nwr["building"="clinic"](around:${radiusMeters},${userLat},${userLng});
+      nwr["operator:type"="government"]["amenity"="hospital"](around:${radiusMeters},${userLat},${userLng});
+      nwr["operator:type"="private"]["amenity"="hospital"](around:${radiusMeters},${userLat},${userLng});
     );
     out center;
   `;
@@ -67,24 +87,41 @@ export async function getNearbyResources(req, res) {
     let stations = elements
       .map(el => {
         const name = (el.tags && (el.tags.name || el.tags['name:en'] || el.tags.operator)) || null;
+        const amenity = el.tags?.amenity;
+        const healthcare = el.tags?.healthcare;
+        const building = el.tags?.building;
+
+        // Determine type
         let type = 'hospital';
-        if (el.tags?.amenity === 'police') type = 'police';
-        if (el.tags?.amenity === 'fire_station') type = 'rescue';
+        let fallbackLabel = 'Emergency Hospital';
+
+        if (amenity === 'police') { type = 'police'; fallbackLabel = 'Police Station'; }
+        else if (amenity === 'fire_station') { type = 'rescue'; fallbackLabel = 'Fire & Rescue Station'; }
+        else if (amenity === 'pharmacy' || healthcare === 'pharmacy') { type = 'hospital'; fallbackLabel = 'Pharmacy / Medical Store'; }
+        else if (amenity === 'clinic' || healthcare === 'clinic') { type = 'hospital'; fallbackLabel = 'Clinic'; }
+        else if (amenity === 'doctors' || healthcare === 'doctor') { type = 'hospital'; fallbackLabel = 'Doctor / Medical Centre'; }
+        else if (amenity === 'nursing_home' || healthcare === 'nursing_home') { type = 'hospital'; fallbackLabel = 'Nursing Home'; }
+        else if (healthcare === 'maternity') { type = 'hospital'; fallbackLabel = 'Maternity Hospital'; }
+        else if (healthcare === 'blood_bank') { type = 'hospital'; fallbackLabel = 'Blood Bank'; }
+        else if (healthcare === 'dialysis') { type = 'hospital'; fallbackLabel = 'Dialysis Centre'; }
+        else if (healthcare === 'rehabilitation') { type = 'hospital'; fallbackLabel = 'Rehabilitation Centre'; }
+        else if (healthcare === 'laboratory') { type = 'hospital'; fallbackLabel = 'Medical Laboratory'; }
+        else if (healthcare === 'physiotherapy') { type = 'hospital'; fallbackLabel = 'Physiotherapy Centre'; }
+        else if (amenity === 'dentist') { type = 'hospital'; fallbackLabel = 'Dental Clinic'; }
+        else if (amenity === 'hospital' || healthcare === 'hospital' || building === 'hospital') { type = 'hospital'; fallbackLabel = 'Hospital'; }
 
         const elLat = el.lat || (el.center && el.center.lat);
         const elLon = el.lon || (el.center && el.center.lon);
 
         if (!elLat || !elLon) return null;
 
-        const fallbackName = name || (type === 'police' ? 'Police Station' : type === 'rescue' ? 'Fire & Rescue Station' : 'Emergency Hospital');
-
         return {
-          name: fallbackName,
+          name: name || fallbackLabel,
           type,
           lat: elLat,
           lng: elLon,
-          address: (el.tags && (el.tags['addr:street'] || el.tags['addr:full'] || el.tags['addr:city'])) || 'Nearby Station Area',
-          phone: (el.tags && (el.tags.phone || el.tags['contact:phone'])) || '112 / 100',
+          address: (el.tags && (el.tags['addr:street'] || el.tags['addr:full'] || el.tags['addr:city'])) || 'Nearby Area',
+          phone: (el.tags && (el.tags.phone || el.tags['contact:phone'])) || (type === 'police' ? '100 / 112' : type === 'rescue' ? '101 / 112' : '108 / 102'),
           distanceKm: calculateDistance(userLat, userLng, elLat, elLon)
         };
       })
@@ -102,7 +139,7 @@ export async function getNearbyResources(req, res) {
       stations = stations.filter(s => s.type === priorityType);
     }
 
-    stations = stations.slice(0, 30);
+    stations = stations.slice(0, 50);
 
     res.json({ stations });
   } catch (error) {
